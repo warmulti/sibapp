@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -43,6 +44,7 @@ import com.sibvpn.app.ui.screens.HomeScreen
 import com.sibvpn.app.ui.screens.LoginScreen
 import com.sibvpn.app.ui.screens.ServersScreen
 import com.sibvpn.app.ui.screens.SettingsScreen
+import com.sibvpn.app.ui.screens.ShopSupportScreen
 import com.sibvpn.app.ui.theme.SibVpnColors
 import com.sibvpn.app.ui.theme.SibVpnTheme
 import com.sibvpn.app.vpn.ConnectionStatus
@@ -161,6 +163,13 @@ private fun SibVpnRootApp(viewModel: SibVpnViewModel) {
                 NavigationBarItem(
                     selected = currentTab == 2,
                     onClick = { currentTab = 2 },
+                    icon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
+                    label = { Text("تمدید") },
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = currentTab == 3,
+                    onClick = { currentTab = 3 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     label = { Text("تنظیمات") },
                     colors = navColors
@@ -194,7 +203,11 @@ private fun SibVpnRootApp(viewModel: SibVpnViewModel) {
                     onAddManualCreds = viewModel::addManualCredentialsProfile,
                     onDeleteCustom = viewModel::deleteCustomProfile
                 )
-                2 -> SettingsScreen(
+                2 -> ShopSupportScreen(
+                    uiState = uiState,
+                    onSubmitReceipt = viewModel::submitPaymentReceipt
+                )
+                3 -> SettingsScreen(
                     uiState = uiState,
                     vpnState = vpnState,
                     onSaveDns = viewModel::updateDns,

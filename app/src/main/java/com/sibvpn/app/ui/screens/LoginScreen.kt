@@ -150,7 +150,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = serverUrl,
                     onValueChange = { serverUrl = it },
-                    label = { Text("آدرس سرور SibVPN (مثلاً http://ip:8080)") },
+                    label = { Text("آدرس سرور (پیش‌فرض https://app.sibvpn.com)") },
                     leadingIcon = { Icon(Icons.Default.Dns, null, tint = SibVpnColors.PrimaryBright) },
                     singleLine = true,
                     colors = fieldColors,

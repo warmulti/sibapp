@@ -8,7 +8,7 @@ data class ClientLoginRequest(
     val username: String,
     val password: String,
     @SerialName("device_id") val deviceId: String = "",
-    @SerialName("app_version") val appVersion: String = "1.0.0"
+    @SerialName("app_version") val appVersion: String = "1.1.0"
 )
 
 @Serializable
@@ -19,10 +19,51 @@ data class ClientLoginResponse(
 )
 
 @Serializable
+data class ClientPaymentInfo(
+    @SerialName("card_number") val cardNumber: String = "",
+    @SerialName("card_holder") val cardHolder: String = "",
+    @SerialName("crypto_usdt_trc20") val cryptoUsdtTrc20: String = "",
+    @SerialName("crypto_ton") val cryptoTon: String = "",
+    @SerialName("crypto_trx") val cryptoTrx: String = "",
+    @SerialName("support_telegram") val supportTelegram: String = ""
+)
+
+@Serializable
+data class ClientPlanItem(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val price: Double = 0.0,
+    @SerialName("duration_value") val durationValue: Int = 1,
+    @SerialName("duration_unit") val durationUnit: String = "months",
+    @SerialName("traffic_mode") val trafficMode: String = "unlimited",
+    @SerialName("monthly_traffic_bytes") val monthlyTrafficBytes: Long = 0,
+    @SerialName("total_traffic_bytes") val totalTrafficBytes: Long = 0,
+    @SerialName("simultaneous_use") val simultaneousUse: Int = 1
+)
+
+@Serializable
 data class ClientProfileResponse(
     @SerialName("server_time") val serverTime: String = "",
     val user: ClientUserSummary,
-    val servers: List<ClientVPNNodeDto> = emptyList()
+    val servers: List<ClientVPNNodeDto> = emptyList(),
+    @SerialName("payment_info") val paymentInfo: ClientPaymentInfo = ClientPaymentInfo(),
+    val plans: List<ClientPlanItem> = emptyList()
+)
+
+@Serializable
+data class PaymentReceiptRequest(
+    @SerialName("plan_name") val planName: String,
+    @SerialName("payment_method") val paymentMethod: String, // "card_to_card" or "crypto"
+    val amount: String,
+    @SerialName("tracking_code") val trackingCode: String,
+    val note: String = ""
+)
+
+@Serializable
+data class PaymentReceiptResponse(
+    val ok: Boolean = false,
+    val message: String = ""
 )
 
 @Serializable

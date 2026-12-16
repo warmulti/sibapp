@@ -4,6 +4,8 @@ import com.sibvpn.app.data.model.ApiErrorResponse
 import com.sibvpn.app.data.model.ClientLoginRequest
 import com.sibvpn.app.data.model.ClientLoginResponse
 import com.sibvpn.app.data.model.ClientProfileResponse
+import com.sibvpn.app.data.model.PaymentReceiptRequest
+import com.sibvpn.app.data.model.PaymentReceiptResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -35,7 +37,7 @@ class SibVpnApiClient {
         return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             trimmed
         } else {
-            "http://$trimmed"
+            "https://$trimmed"
         }
     }
 
@@ -95,6 +97,34 @@ class SibVpnApiClient {
                     error(msg)
                 }
                 json.decodeFromString<ClientProfileResponse>(bodyStr)
+            }
+        }
+    }
+
+    suspend fun submitPaymentReceipt(
+        serverUrl: String,
+        token: String,
+        request: PaymentReceiptRequest
+    ): Result<PaymentReceiptResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeBaseUrl(serverUrl)
+            val payload = json.encodeToString(request)
+            val req = Request.Builder()
+                .url("$base/api/v1/sibvpn/payment-receipt")
+                .post(payload.toRequestBody(jsonMediaType))
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val msg = runCatching {
+                        json.decodeFromString<ApiErrorResponse>(bodyStr).error
+                    }.getOrElse { "خطا در ثبت رسید پرداخت (HTTP ${resp.code})" }
+                    error(msg)
+                }
+                json.decodeFromString<PaymentReceiptResponse>(bodyStr)
             }
         }
     }

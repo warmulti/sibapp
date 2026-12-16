@@ -4,7 +4,10 @@ import android.app.Application
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sibvpn.app.data.model.ClientPaymentInfo
+import com.sibvpn.app.data.model.ClientPlanItem
 import com.sibvpn.app.data.model.ClientUserSummary
+import com.sibvpn.app.data.model.PaymentReceiptRequest
 import com.sibvpn.app.data.model.VpnProfile
 import com.sibvpn.app.data.model.VpnProtocol
 import com.sibvpn.app.data.network.SibVpnApiClient
@@ -28,11 +31,14 @@ data class AppUiState(
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
     val isPinging: Boolean = false,
-    val serverUrl: String = "http://10.0.2.2:8080",
+    val isSubmittingReceipt: Boolean = false,
+    val serverUrl: String = "https://app.sibvpn.com",
     val savedUsername: String = "",
     val loginError: String? = null,
     val snackbarMessage: String? = null,
     val userSummary: ClientUserSummary? = null,
+    val paymentInfo: ClientPaymentInfo = ClientPaymentInfo(),
+    val plans: List<ClientPlanItem> = emptyList(),
     val serverProfiles: List<VpnProfile> = emptyList(),
     val customProfiles: List<VpnProfile> = emptyList(),
     val selectedProfileId: String = "",
@@ -112,6 +118,8 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
                             serverUrl = serverUrl.trim(),
                             savedUsername = username.trim(),
                             userSummary = resp.profile.user,
+                            paymentInfo = resp.profile.paymentInfo,
+                            plans = resp.profile.plans,
                             serverProfiles = mapped,
                             selectedProfileId = pickedId,
                             snackbarMessage = "خوش آمدید! ${mapped.size} پروفایل VPN از SibVPN دریافت شد"
@@ -159,6 +167,8 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
                         it.copy(
                             isSyncing = false,
                             userSummary = prof.user,
+                            paymentInfo = prof.paymentInfo,
+                            plans = prof.plans,
                             serverProfiles = mapped,
                             selectedProfileId = nextSel,
                             snackbarMessage = if (silent) null else "پروفایل و حجم اکانت SibVPN به‌روزرسانی شد"
@@ -324,6 +334,55 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
     fun setAutoFallback(enabled: Boolean) {
         prefs.autoFallbackEnabled = enabled
         _uiState.update { it.copy(autoFallback = enabled) }
+    }
+
+    fun submitPaymentReceipt(
+        planName: String,
+        paymentMethod: String,
+        amount: String,
+        trackingCode: String,
+        note: String,
+        onSuccess: () -> Unit
+    ) {
+        val token = prefs.authToken
+        val url = prefs.serverUrl
+        if (token.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "برای ثبت رسید ابتدا با اکانت خود وارد شوید") }
+            return
+        }
+        if (trackingCode.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "لطفاً شماره پیگیری یا هش تراکنش (TXID) را وارد کنید") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingReceipt = true) }
+            api.submitPaymentReceipt(
+                serverUrl = url,
+                token = token,
+                request = PaymentReceiptRequest(
+                    planName = planName,
+                    paymentMethod = paymentMethod,
+                    amount = amount,
+                    trackingCode = trackingCode.trim(),
+                    note = note.trim()
+                )
+            ).onSuccess { resp ->
+                _uiState.update {
+                    it.copy(
+                        isSubmittingReceipt = false,
+                        snackbarMessage = resp.message.ifBlank { "رسید پرداخت با موفقیت برای پشتیبانی ارسال شد" }
+                    )
+                }
+                onSuccess()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isSubmittingReceipt = false,
+                        snackbarMessage = err.message ?: "خطا در ارسال رسید پرداخت"
+                    )
+                }
+            }
+        }
     }
 
     fun clearLogs() = VpnStateStore.clearLogs()
