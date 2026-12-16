@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NetworkCheck
@@ -64,6 +65,7 @@ import com.sibvpn.app.ui.theme.protocolBadgeColor
 @Composable
 fun ServersScreen(
     uiState: AppUiState,
+    onSelectAutoBest: () -> Unit,
     onSelectProfile: (VpnProfile) -> Unit,
     onSetFilter: (VpnProtocol?) -> Unit,
     onPingAll: () -> Unit,
@@ -167,6 +169,56 @@ fun ServersScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Windscribe-style Auto Best Server & Protocol Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (uiState.autoBestMode) SibVpnColors.Primary.copy(alpha = 0.16f)
+                        else SibVpnColors.SurfaceCard
+                    )
+                    .border(
+                        if (uiState.autoBestMode) 1.5.dp else 1.dp,
+                        if (uiState.autoBestMode) SibVpnColors.Primary else SibVpnColors.Border,
+                        RoundedCornerShape(16.dp)
+                    )
+                    .clickable { onSelectAutoBest() }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = SibVpnColors.PrimaryBright,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "بهترین سرور و پروتکل (هوشمند • Auto)",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SibVpnColors.TextPrimary
+                    )
+                    Text(
+                        text = "تست پینگ خودکار و سوییچ آنی در صورت اختلال یا مسدودی پروتکل",
+                        fontSize = 11.sp,
+                        color = SibVpnColors.TextSecondary
+                    )
+                }
+                if (uiState.autoBestMode) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = SibVpnColors.PrimaryBright,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             if (filtered.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -195,7 +247,7 @@ fun ServersScreen(
                     items(filtered, key = { it.id }) { profile ->
                         ServerProfileCard(
                             profile = profile,
-                            isSelected = profile.id == uiState.selectedProfile?.id,
+                            isSelected = !uiState.autoBestMode && profile.id == uiState.selectedProfile?.id,
                             onSelect = { onSelectProfile(profile) },
                             onDelete = if (!profile.isFromServer) ({ onDeleteCustom(profile.id) }) else null
                         )

@@ -179,6 +179,10 @@ private fun SibVpnRootApp(viewModel: SibVpnViewModel) {
                 )
                 1 -> ServersScreen(
                     uiState = uiState,
+                    onSelectAutoBest = {
+                        viewModel.enableAutoBestMode()
+                        currentTab = 0
+                    },
                     onSelectProfile = {
                         viewModel.selectProfile(it)
                         currentTab = 0

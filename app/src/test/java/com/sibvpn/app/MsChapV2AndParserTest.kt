@@ -2,6 +2,8 @@ package com.sibvpn.app
 
 import com.sibvpn.app.data.model.VpnProfile
 import com.sibvpn.app.data.model.VpnProtocol
+import com.sibvpn.app.vpn.RankedCandidate
+import com.sibvpn.app.vpn.SmartAutoSelector
 import com.sibvpn.app.vpn.ppp.MsChapV2Crypto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,6 +66,40 @@ class MsChapV2AndParserTest {
         assertEquals("ovpn.example.com", p.host)
         assertEquals(443, p.port)
         assertEquals("tcp", p.transport)
+    }
+
+    @Test
+    fun smartAutoSelectorRanksBestReadyProtocolFirst() {
+        val sstpFast = RankedCandidate(
+            profile = VpnProfile(name = "DE-SSTP", protocol = VpnProtocol.SSTP, host = "de.example.com"),
+            latencyMs = 45,
+            score = 45 + SmartAutoSelector.protocolPenalty(VpnProtocol.SSTP),
+            engineReady = true
+        )
+        val l2tpSlow = RankedCandidate(
+            profile = VpnProfile(name = "US-L2TP", protocol = VpnProtocol.L2TP, host = "us.example.com"),
+            latencyMs = 180,
+            score = 180 + SmartAutoSelector.protocolPenalty(VpnProtocol.L2TP),
+            engineReady = true
+        )
+        val wgFast = RankedCandidate(
+            profile = VpnProfile(name = "NL-WG", protocol = VpnProtocol.WIREGUARD, host = "nl.example.com"),
+            latencyMs = 40,
+            score = 40 + SmartAutoSelector.protocolPenalty(VpnProtocol.WIREGUARD),
+            engineReady = true
+        )
+        val unreadyReality = RankedCandidate(
+            profile = VpnProfile(name = "DE-Reality", protocol = VpnProtocol.REALITY, host = "de.example.com"),
+            latencyMs = -1,
+            score = 9999,
+            engineReady = false
+        )
+
+        val ranked = SmartAutoSelector.rankCandidates(listOf(l2tpSlow, unreadyReality, sstpFast, wgFast))
+        assertEquals("NL-WG", ranked[0].profile.name)
+        assertEquals("DE-SSTP", ranked[1].profile.name)
+        assertEquals("US-L2TP", ranked[2].profile.name)
+        assertEquals("DE-Reality", ranked[3].profile.name)
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

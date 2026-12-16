@@ -21,6 +21,18 @@ object VpnController {
         ContextCompat.startForegroundService(context, intent)
     }
 
+    /**
+     * Windscribe-style Auto Best Server & Protocol connection:
+     * Probes all profiles, picks the fastest reliable protocol, and automatically fails over if blocked.
+     */
+    fun connectAuto(context: Context, profiles: List<VpnProfile>) {
+        val intent = Intent(context, SibVpnService::class.java).apply {
+            action = SibVpnService.ACTION_CONNECT_AUTO
+            putExtra(SibVpnService.EXTRA_PROFILES_LIST_JSON, json.encodeToString(profiles))
+        }
+        ContextCompat.startForegroundService(context, intent)
+    }
+
     fun disconnect(context: Context) {
         val intent = Intent(context, SibVpnService::class.java).apply {
             action = SibVpnService.ACTION_DISCONNECT

@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -246,28 +247,44 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Selected Server Card (Click to switch)
-        val selected = uiState.selectedProfile
+        // Selected Server / Windscribe-style Auto Best Card (Click to switch)
+        val activeOrSelected = if (isConnected || isConnecting) {
+            vpnState.activeProfile ?: uiState.selectedProfile
+        } else {
+            uiState.selectedProfile
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(SibVpnColors.SurfaceCard)
-                .border(1.dp, SibVpnColors.Border, RoundedCornerShape(16.dp))
+                .border(
+                    1.dp,
+                    if (uiState.autoBestMode) SibVpnColors.Primary.copy(alpha = 0.65f) else SibVpnColors.Border,
+                    RoundedCornerShape(16.dp)
+                )
                 .clickable { onOpenServers() }
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.Router,
+                imageVector = if (uiState.autoBestMode) Icons.Default.AutoAwesome else Icons.Default.Router,
                 contentDescription = null,
-                tint = selected?.let { protocolBadgeColor(it.protocol) } ?: SibVpnColors.Primary,
+                tint = if (uiState.autoBestMode) SibVpnColors.PrimaryBright else (activeOrSelected?.let { protocolBadgeColor(it.protocol) } ?: SibVpnColors.Primary),
                 modifier = Modifier.size(28.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = selected?.name ?: "سروری انتخاب نشده است",
+                    text = if (uiState.autoBestMode) {
+                        if (isConnected && vpnState.activeProfile != null) {
+                            "هوشمند • ${vpnState.activeProfile.name}"
+                        } else {
+                            "بهترین سرور و پروتکل (خودکار)"
+                        }
+                    } else {
+                        activeOrSelected?.name ?: "سروری انتخاب نشده است"
+                    },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = SibVpnColors.TextPrimary,
@@ -275,26 +292,44 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = selected?.let { "${it.protocol.displayName} • ${it.host}:${it.port}" }
-                        ?: "برای انتخاب یا افزودن سرور کلیک کنید",
+                    text = if (uiState.autoBestMode && !isConnected) {
+                        "انتخاب و سوییچ خودکار بین ${uiState.allProfiles.size} سرور و پروتکل"
+                    } else {
+                        activeOrSelected?.let { "${it.protocol.displayName} • ${it.host}:${it.port}" }
+                            ?: "برای انتخاب یا افزودن سرور کلیک کنید"
+                    },
                     fontSize = 12.sp,
                     color = SibVpnColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (selected != null) {
+            if (uiState.autoBestMode && !isConnected) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(protocolBadgeColor(selected.protocol).copy(alpha = 0.2f))
+                        .background(SibVpnColors.Primary.copy(alpha = 0.2f))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = selected.protocol.shortBadge,
+                        text = "AUTO",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SibVpnColors.PrimaryBright
+                    )
+                }
+            } else if (activeOrSelected != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(protocolBadgeColor(activeOrSelected.protocol).copy(alpha = 0.2f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = activeOrSelected.protocol.shortBadge,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = protocolBadgeColor(selected.protocol)
+                        color = protocolBadgeColor(activeOrSelected.protocol)
                     )
                 }
             }

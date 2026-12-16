@@ -59,6 +59,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_DNS_SECONDARY, "8.8.8.8") ?: "8.8.8.8"
         set(value) = prefs.edit().putString(KEY_DNS_SECONDARY, value.trim()).apply()
 
+    var autoBestMode: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_BEST_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_BEST_MODE, value).apply()
+
     var autoFallbackEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_FALLBACK, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_FALLBACK, value).apply()
@@ -96,6 +100,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_PROFILES = "custom_profiles_json"
         private const val KEY_DNS_PRIMARY = "dns_primary"
         private const val KEY_DNS_SECONDARY = "dns_secondary"
+        private const val KEY_AUTO_BEST_MODE = "auto_best_mode"
         private const val KEY_AUTO_FALLBACK = "auto_fallback"
         private const val KEY_BYPASS_LAN = "bypass_lan"
         private const val KEY_DISALLOWED_APPS = "disallowed_apps"

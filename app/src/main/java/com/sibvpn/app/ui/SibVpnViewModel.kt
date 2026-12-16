@@ -36,6 +36,7 @@ data class AppUiState(
     val serverProfiles: List<VpnProfile> = emptyList(),
     val customProfiles: List<VpnProfile> = emptyList(),
     val selectedProfileId: String = "",
+    val autoBestMode: Boolean = true,
     val activeProtocolFilter: VpnProtocol? = null,
     val dnsPrimary: String = "1.1.1.1",
     val dnsSecondary: String = "8.8.8.8",
@@ -62,6 +63,7 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
             savedUsername = prefs.savedUsername,
             customProfiles = prefs.getCustomProfiles(),
             selectedProfileId = prefs.selectedProfileId,
+            autoBestMode = prefs.autoBestMode,
             dnsPrimary = prefs.customDnsPrimary,
             dnsSecondary = prefs.customDnsSecondary,
             bypassLan = prefs.bypassLanEnabled,
@@ -176,7 +178,18 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectProfile(profile: VpnProfile) {
         prefs.selectedProfileId = profile.id
-        _uiState.update { it.copy(selectedProfileId = profile.id) }
+        prefs.autoBestMode = false
+        _uiState.update { it.copy(selectedProfileId = profile.id, autoBestMode = false) }
+    }
+
+    fun enableAutoBestMode() {
+        prefs.autoBestMode = true
+        _uiState.update {
+            it.copy(
+                autoBestMode = true,
+                snackbarMessage = "حالت هوشمند فعال شد: انتخاب خودکار بهترین سرور و پروتکل"
+            )
+        }
     }
 
     fun setProtocolFilter(protocol: VpnProtocol?) {
@@ -273,12 +286,18 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startVpnConnection() {
-        val profile = _uiState.value.selectedProfile
-        if (profile == null) {
-            _uiState.update { it.copy(snackbarMessage = "هیچ سروری انتخاب نشده است") }
+        val state = _uiState.value
+        val all = state.allProfiles
+        if (all.isEmpty()) {
+            _uiState.update { it.copy(snackbarMessage = "هیچ سروری یافت نشد — ابتدا سرورها را همگام‌سازی یا اضافه کنید") }
             return
         }
-        VpnController.connect(getApplication(), profile)
+        if (state.autoBestMode) {
+            VpnController.connectAuto(getApplication(), all)
+        } else {
+            val profile = state.selectedProfile ?: all.first()
+            VpnController.connect(getApplication(), profile)
+        }
     }
 
     fun stopVpnConnection() {
