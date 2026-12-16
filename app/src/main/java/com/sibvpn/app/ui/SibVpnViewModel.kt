@@ -1,0 +1,331 @@
+package com.sibvpn.app.ui
+
+import android.app.Application
+import android.provider.Settings
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.sibvpn.app.data.model.ClientUserSummary
+import com.sibvpn.app.data.model.VpnProfile
+import com.sibvpn.app.data.model.VpnProtocol
+import com.sibvpn.app.data.network.SibVpnApiClient
+import com.sibvpn.app.data.network.LatencyPinger
+import com.sibvpn.app.data.storage.AppPreferences
+import com.sibvpn.app.vpn.ConnectionStatus
+import com.sibvpn.app.vpn.VpnController
+import com.sibvpn.app.vpn.VpnRuntimeState
+import com.sibvpn.app.vpn.VpnStateStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class AppUiState(
+    val isAuthenticated: Boolean = false,
+    val isStandaloneMode: Boolean = false,
+    val isLoading: Boolean = false,
+    val isSyncing: Boolean = false,
+    val isPinging: Boolean = false,
+    val serverUrl: String = "http://10.0.2.2:8080",
+    val savedUsername: String = "",
+    val loginError: String? = null,
+    val snackbarMessage: String? = null,
+    val userSummary: ClientUserSummary? = null,
+    val serverProfiles: List<VpnProfile> = emptyList(),
+    val customProfiles: List<VpnProfile> = emptyList(),
+    val selectedProfileId: String = "",
+    val activeProtocolFilter: VpnProtocol? = null,
+    val dnsPrimary: String = "1.1.1.1",
+    val dnsSecondary: String = "8.8.8.8",
+    val bypassLan: Boolean = true,
+    val autoFallback: Boolean = true
+) {
+    val allProfiles: List<VpnProfile>
+        get() = serverProfiles + customProfiles
+
+    val selectedProfile: VpnProfile?
+        get() = allProfiles.firstOrNull { it.id == selectedProfileId } ?: allProfiles.firstOrNull()
+}
+
+class SibVpnViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = AppPreferences(application)
+    private val api = SibVpnApiClient()
+
+    private val _uiState = MutableStateFlow(
+        AppUiState(
+            isAuthenticated = prefs.authToken.isNotBlank() || prefs.standaloneMode,
+            isStandaloneMode = prefs.standaloneMode,
+            serverUrl = prefs.serverUrl,
+            savedUsername = prefs.savedUsername,
+            customProfiles = prefs.getCustomProfiles(),
+            selectedProfileId = prefs.selectedProfileId,
+            dnsPrimary = prefs.customDnsPrimary,
+            dnsSecondary = prefs.customDnsSecondary,
+            bypassLan = prefs.bypassLanEnabled,
+            autoFallback = prefs.autoFallbackEnabled
+        )
+    )
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+    val vpnState: StateFlow<VpnRuntimeState> = VpnStateStore.state
+
+    init {
+        if (prefs.authToken.isNotBlank() && !prefs.standaloneMode) {
+            refreshServerProfile(silent = true)
+        }
+    }
+
+    fun loginToServer(serverUrl: String, username: String, password: String) {
+        if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
+            _uiState.update { it.copy(loginError = "لطفاً آدرس سرور SibVPN، نام کاربری و رمز عبور را وارد کنید") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, loginError = null) }
+            val deviceId = runCatching {
+                Settings.Secure.getString(getApplication<Application>().contentResolver, Settings.Secure.ANDROID_ID)
+            }.getOrDefault("android")
+
+            api.login(serverUrl, username, password, deviceId)
+                .onSuccess { resp ->
+                    prefs.serverUrl = serverUrl
+                    prefs.authToken = resp.token
+                    prefs.savedUsername = username.trim()
+                    prefs.standaloneMode = false
+
+                    val mapped = resp.profile.servers.map { it.toVpnProfile() }
+                    val pickedId = prefs.selectedProfileId.takeIf { id ->
+                        mapped.any { it.id == id } || _uiState.value.customProfiles.any { it.id == id }
+                    } ?: mapped.firstOrNull()?.id.orEmpty()
+                    if (pickedId.isNotBlank()) prefs.selectedProfileId = pickedId
+
+                    VpnStateStore.log("SibVPN", "ورود موفق برای ${resp.profile.user.username} (${mapped.size} سرور همگام‌سازی شد)")
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isAuthenticated = true,
+                            isStandaloneMode = false,
+                            serverUrl = serverUrl.trim(),
+                            savedUsername = username.trim(),
+                            userSummary = resp.profile.user,
+                            serverProfiles = mapped,
+                            selectedProfileId = pickedId,
+                            snackbarMessage = "خوش آمدید! ${mapped.size} پروفایل VPN از SibVPN دریافت شد"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            loginError = err.message ?: "خطا در اتصال به سرور SibVPN"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun enterStandaloneMode() {
+        prefs.standaloneMode = true
+        _uiState.update {
+            it.copy(
+                isAuthenticated = true,
+                isStandaloneMode = true,
+                loginError = null,
+                snackbarMessage = "حالت آفلاین فعال شد — می‌توانید کانفیگ‌های خود را دستی وارد کنید"
+            )
+        }
+    }
+
+    fun refreshServerProfile(silent: Boolean = false) {
+        val token = prefs.authToken
+        val url = prefs.serverUrl
+        if (token.isBlank() || url.isBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true) }
+            api.fetchProfile(url, token)
+                .onSuccess { prof ->
+                    val mapped = prof.servers.map { it.toVpnProfile() }
+                    val curSel = _uiState.value.selectedProfileId
+                    val nextSel = if (curSel.isBlank() && mapped.isNotEmpty()) mapped.first().id else curSel
+                    if (nextSel.isNotBlank()) prefs.selectedProfileId = nextSel
+
+                    _uiState.update {
+                        it.copy(
+                            isSyncing = false,
+                            userSummary = prof.user,
+                            serverProfiles = mapped,
+                            selectedProfileId = nextSel,
+                            snackbarMessage = if (silent) null else "پروفایل و حجم اکانت SibVPN به‌روزرسانی شد"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSyncing = false,
+                            snackbarMessage = if (silent) null else "خطا در همگام‌سازی SibVPN: ${err.message}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun selectProfile(profile: VpnProfile) {
+        prefs.selectedProfileId = profile.id
+        _uiState.update { it.copy(selectedProfileId = profile.id) }
+    }
+
+    fun setProtocolFilter(protocol: VpnProtocol?) {
+        _uiState.update { it.copy(activeProtocolFilter = protocol) }
+    }
+
+    fun importConfigFromText(rawText: String, customName: String = ""): Boolean {
+        val parsed = VpnProfile.parseFromText(rawText, customName.ifBlank { "سرور دستی" })
+        return parsed.fold(
+            onSuccess = { profile ->
+                val finalProfile = if (customName.isNotBlank()) profile.copy(name = customName.trim()) else profile
+                addCustomProfile(finalProfile)
+                true
+            },
+            onFailure = { err ->
+                _uiState.update { it.copy(snackbarMessage = err.message ?: "خطا در خواندن کانفیگ") }
+                false
+            }
+        )
+    }
+
+    fun addManualCredentialsProfile(
+        name: String,
+        protocol: VpnProtocol,
+        host: String,
+        port: Int,
+        username: String,
+        password: String,
+        psk: String = "",
+        tlsInsecure: Boolean = false
+    ) {
+        if (host.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "آدرس سرور الزامی است") }
+            return
+        }
+        val profile = VpnProfile(
+            name = name.ifBlank { "${protocol.shortBadge} ($host)" },
+            protocol = protocol,
+            host = host.trim(),
+            port = if (port > 0) port else protocol.defaultPort,
+            username = username.trim(),
+            password = password,
+            psk = psk.trim(),
+            tlsInsecure = tlsInsecure,
+            isFromServer = false
+        )
+        addCustomProfile(profile)
+    }
+
+    private fun addCustomProfile(profile: VpnProfile) {
+        val updated = _uiState.value.customProfiles + profile
+        prefs.saveCustomProfiles(updated)
+        prefs.selectedProfileId = profile.id
+        _uiState.update {
+            it.copy(
+                customProfiles = updated,
+                selectedProfileId = profile.id,
+                snackbarMessage = "سرور «${profile.name}» (${profile.protocol.shortBadge}) اضافه شد"
+            )
+        }
+    }
+
+    fun deleteCustomProfile(profileId: String) {
+        val updated = _uiState.value.customProfiles.filterNot { it.id == profileId }
+        prefs.saveCustomProfiles(updated)
+        _uiState.update {
+            it.copy(
+                customProfiles = updated,
+                selectedProfileId = if (it.selectedProfileId == profileId) {
+                    (it.serverProfiles + updated).firstOrNull()?.id.orEmpty()
+                } else it.selectedProfileId
+            )
+        }
+    }
+
+    fun pingAllServers() {
+        val profiles = _uiState.value.allProfiles
+        if (profiles.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPinging = true) }
+            val results = profiles.map { p ->
+                async { p.id to LatencyPinger.pingTcp(p.host, p.port) }
+            }.awaitAll().toMap()
+
+            _uiState.update { cur ->
+                cur.copy(
+                    isPinging = false,
+                    serverProfiles = cur.serverProfiles.map { it.copy(latencyMs = results[it.id]) },
+                    customProfiles = cur.customProfiles.map { it.copy(latencyMs = results[it.id]) },
+                    snackbarMessage = "تست پینگ ${profiles.size} سرور انجام شد"
+                )
+            }
+        }
+    }
+
+    fun startVpnConnection() {
+        val profile = _uiState.value.selectedProfile
+        if (profile == null) {
+            _uiState.update { it.copy(snackbarMessage = "هیچ سروری انتخاب نشده است") }
+            return
+        }
+        VpnController.connect(getApplication(), profile)
+    }
+
+    fun stopVpnConnection() {
+        VpnController.disconnect(getApplication())
+    }
+
+    fun updateDns(primary: String, secondary: String) {
+        prefs.customDnsPrimary = primary
+        prefs.customDnsSecondary = secondary
+        _uiState.update {
+            it.copy(
+                dnsPrimary = primary.trim(),
+                dnsSecondary = secondary.trim(),
+                snackbarMessage = "تنظیمات DNS ذخیره شد"
+            )
+        }
+    }
+
+    fun setBypassLan(enabled: Boolean) {
+        prefs.bypassLanEnabled = enabled
+        _uiState.update { it.copy(bypassLan = enabled) }
+    }
+
+    fun setAutoFallback(enabled: Boolean) {
+        prefs.autoFallbackEnabled = enabled
+        _uiState.update { it.copy(autoFallback = enabled) }
+    }
+
+    fun clearLogs() = VpnStateStore.clearLogs()
+
+    fun consumeSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    fun logout() {
+        if (vpnState.value.status == ConnectionStatus.CONNECTED || vpnState.value.status == ConnectionStatus.CONNECTING) {
+            stopVpnConnection()
+        }
+        prefs.clearSession()
+        _uiState.update {
+            it.copy(
+                isAuthenticated = false,
+                isStandaloneMode = false,
+                userSummary = null,
+                serverProfiles = emptyList(),
+                loginError = null
+            )
+        }
+    }
+}
