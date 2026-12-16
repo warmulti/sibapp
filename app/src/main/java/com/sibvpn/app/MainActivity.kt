@@ -127,6 +127,7 @@ private fun SibVpnRootApp(viewModel: SibVpnViewModel) {
                 LoginScreen(
                     uiState = uiState,
                     onLogin = viewModel::loginToServer,
+                    onRegister = viewModel::registerOnServer,
                     onStandalone = viewModel::enterStandaloneMode
                 )
             }
@@ -205,6 +206,8 @@ private fun SibVpnRootApp(viewModel: SibVpnViewModel) {
                 )
                 2 -> ShopSupportScreen(
                     uiState = uiState,
+                    onCreateCryptoOrder = viewModel::createCryptoCheckout,
+                    onRefreshProfile = { viewModel.refreshServerProfile() },
                     onSubmitReceipt = viewModel::submitPaymentReceipt
                 )
                 3 -> SettingsScreen(

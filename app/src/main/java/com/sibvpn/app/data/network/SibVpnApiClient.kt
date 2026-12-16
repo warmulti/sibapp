@@ -4,6 +4,9 @@ import com.sibvpn.app.data.model.ApiErrorResponse
 import com.sibvpn.app.data.model.ClientLoginRequest
 import com.sibvpn.app.data.model.ClientLoginResponse
 import com.sibvpn.app.data.model.ClientProfileResponse
+import com.sibvpn.app.data.model.ClientRegisterRequest
+import com.sibvpn.app.data.model.CryptoOrderRequest
+import com.sibvpn.app.data.model.CryptoOrderResponse
 import com.sibvpn.app.data.model.PaymentReceiptRequest
 import com.sibvpn.app.data.model.PaymentReceiptResponse
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +29,7 @@ class SibVpnApiClient {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(18, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
@@ -38,6 +41,42 @@ class SibVpnApiClient {
             trimmed
         } else {
             "https://$trimmed"
+        }
+    }
+
+    suspend fun register(
+        serverUrl: String,
+        username: String,
+        password: String,
+        fullName: String,
+        email: String
+    ): Result<ClientLoginResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeBaseUrl(serverUrl)
+            val payload = json.encodeToString(
+                ClientRegisterRequest(
+                    username = username.trim(),
+                    password = password,
+                    fullName = fullName.trim(),
+                    email = email.trim()
+                )
+            )
+            val req = Request.Builder()
+                .url("$base/api/v1/sibvpn/register")
+                .post(payload.toRequestBody(jsonMediaType))
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val msg = runCatching {
+                        json.decodeFromString<ApiErrorResponse>(bodyStr).error
+                    }.getOrElse { "خطای ثبت‌نام (HTTP ${resp.code})" }
+                    error(msg)
+                }
+                json.decodeFromString<ClientLoginResponse>(bodyStr)
+            }
         }
     }
 
@@ -101,6 +140,35 @@ class SibVpnApiClient {
         }
     }
 
+    suspend fun createCryptoOrder(
+        serverUrl: String,
+        token: String,
+        groupId: String,
+        provider: String
+    ): Result<CryptoOrderResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeBaseUrl(serverUrl)
+            val payload = json.encodeToString(CryptoOrderRequest(groupId = groupId, provider = provider))
+            val req = Request.Builder()
+                .url("$base/api/v1/sibvpn/orders/crypto")
+                .post(payload.toRequestBody(jsonMediaType))
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val msg = runCatching {
+                        json.decodeFromString<ApiErrorResponse>(bodyStr).error
+                    }.getOrElse { "خطا در ایجاد فاکتور ارز دیجیتال (HTTP ${resp.code})" }
+                    error(msg)
+                }
+                json.decodeFromString<CryptoOrderResponse>(bodyStr)
+            }
+        }
+    }
+
     suspend fun submitPaymentReceipt(
         serverUrl: String,
         token: String,
@@ -125,20 +193,6 @@ class SibVpnApiClient {
                     error(msg)
                 }
                 json.decodeFromString<PaymentReceiptResponse>(bodyStr)
-            }
-        }
-    }
-
-    suspend fun fetchSubscriptionText(subUrl: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder()
-                .url(subUrl.trim())
-                .get()
-                .header("User-Agent", "SibVPN-Android/1.0")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                resp.body?.string().orEmpty()
             }
         }
     }

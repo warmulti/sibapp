@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
@@ -31,9 +33,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,11 +60,15 @@ import com.sibvpn.app.ui.theme.SibVpnColors
 fun LoginScreen(
     uiState: AppUiState,
     onLogin: (serverUrl: String, username: String, password: String) -> Unit,
+    onRegister: (serverUrl: String, username: String, password: String, fullName: String, email: String) -> Unit,
     onStandalone: () -> Unit
 ) {
+    var modeTab by remember { mutableIntStateOf(0) } // 0 = Login, 1 = Register
     var serverUrl by remember { mutableStateOf(uiState.serverUrl) }
     var username by remember { mutableStateOf(uiState.savedUsername) }
     var password by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
     Box(
@@ -79,10 +88,9 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Brand Shield Logo
             Box(
                 modifier = Modifier
-                    .size(84.dp)
+                    .size(80.dp)
                     .clip(CircleShape)
                     .background(SibVpnColors.Primary.copy(alpha = 0.14f))
                     .border(2.dp, SibVpnColors.Primary.copy(alpha = 0.6f), CircleShape),
@@ -92,11 +100,11 @@ fun LoginScreen(
                     imageVector = Icons.Default.Shield,
                     contentDescription = null,
                     tint = SibVpnColors.PrimaryBright,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(42.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "SibVPN",
                 fontSize = 28.sp,
@@ -104,39 +112,47 @@ fun LoginScreen(
                 color = SibVpnColors.TextPrimary
             )
             Text(
-                text = "اپلیکیشن اختصاصی چندپروتکله متصل به اکانتینگ SibVPN",
-                fontSize = 13.sp,
+                text = "اپلیکیشن چندپروتکله هوشمند • انتخاب خودکار بهترین سرور",
+                fontSize = 12.sp,
                 color = SibVpnColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Text(
+                text = "Reality • VLESS • VMess • WireGuard • OpenVPN • SSTP • L2TP • PPTP",
+                fontSize = 10.sp,
+                color = SibVpnColors.PrimaryBright,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp)
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Reality • VLESS • VMess • WireGuard • OpenVPN • SSTP • L2TP • PPTP",
-                fontSize = 11.sp,
-                color = SibVpnColors.PrimaryBright,
-                textAlign = TextAlign.Center
-            )
+            Spacer(modifier = Modifier.height(22.dp))
 
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Login Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(SibVpnColors.SurfaceCard)
                     .border(1.dp, SibVpnColors.Border, RoundedCornerShape(20.dp))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "ورود با اکانت SibVPN",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SibVpnColors.TextPrimary
-                )
+                TabRow(
+                    selectedTabIndex = modeTab,
+                    containerColor = SibVpnColors.Surface,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                ) {
+                    Tab(
+                        selected = modeTab == 0,
+                        onClick = { modeTab = 0 },
+                        text = { Text("ورود به حساب", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    )
+                    Tab(
+                        selected = modeTab == 1,
+                        onClick = { modeTab = 1 },
+                        text = { Text("ثبت‌نام جدید", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    )
+                }
 
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = SibVpnColors.Primary,
@@ -150,7 +166,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = serverUrl,
                     onValueChange = { serverUrl = it },
-                    label = { Text("آدرس سرور (پیش‌فرض https://app.sibvpn.com)") },
+                    label = { Text("آدرس سرور (پیش‌فرض https://ibsx.sibvpn.com)") },
                     leadingIcon = { Icon(Icons.Default.Dns, null, tint = SibVpnColors.PrimaryBright) },
                     singleLine = true,
                     colors = fieldColors,
@@ -160,7 +176,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("نام کاربری اشتراک") },
+                    label = { Text("نام کاربری (انگلیسی)") },
                     leadingIcon = { Icon(Icons.Default.Person, null, tint = SibVpnColors.PrimaryBright) },
                     singleLine = true,
                     colors = fieldColors,
@@ -187,6 +203,27 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (modeTab == 1) {
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it },
+                        label = { Text("نام و نام خانوادگی (اختیاری)") },
+                        leadingIcon = { Icon(Icons.Default.Badge, null, tint = SibVpnColors.PrimaryBright) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("ایمیل (اختیاری، برای رسید ارز دیجیتال)") },
+                        leadingIcon = { Icon(Icons.Default.Email, null, tint = SibVpnColors.PrimaryBright) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 if (!uiState.loginError.isNullOrBlank()) {
                     Text(
                         text = uiState.loginError,
@@ -201,13 +238,19 @@ fun LoginScreen(
                 }
 
                 Button(
-                    onClick = { onLogin(serverUrl, username, password) },
+                    onClick = {
+                        if (modeTab == 0) {
+                            onLogin(serverUrl, username, password)
+                        } else {
+                            onRegister(serverUrl, username, password, fullName, email)
+                        }
+                    },
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = SibVpnColors.Primary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(50.dp)
                 ) {
                     if (uiState.isLoading) {
                         CircularProgressIndicator(
@@ -217,7 +260,7 @@ fun LoginScreen(
                         )
                     } else {
                         Text(
-                            text = "ورود و دریافت خودکار سرورها",
+                            text = if (modeTab == 0) "ورود و دریافت خودکار سرورها" else "ایجاد حساب کاربری",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color(0xFF042F2E)
@@ -226,14 +269,14 @@ fun LoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             OutlinedButton(
                 onClick = onStandalone,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(46.dp)
             ) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -242,7 +285,7 @@ fun LoginScreen(
                     Text(
                         text = "استفاده آفلاین / وارد کردن دستی کانفیگ",
                         color = SibVpnColors.TextSecondary,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
             }

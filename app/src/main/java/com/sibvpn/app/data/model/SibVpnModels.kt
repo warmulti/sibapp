@@ -8,7 +8,16 @@ data class ClientLoginRequest(
     val username: String,
     val password: String,
     @SerialName("device_id") val deviceId: String = "",
-    @SerialName("app_version") val appVersion: String = "1.1.0"
+    @SerialName("app_version") val appVersion: String = "1.2.0"
+)
+
+@Serializable
+data class ClientRegisterRequest(
+    val username: String,
+    val password: String,
+    @SerialName("full_name") val fullName: String = "",
+    val email: String = "",
+    val phone: String = ""
 )
 
 @Serializable
@@ -20,12 +29,15 @@ data class ClientLoginResponse(
 
 @Serializable
 data class ClientPaymentInfo(
+    @SerialName("allow_registration") val allowRegistration: Boolean = true,
+    @SerialName("trial_enabled") val trialEnabled: Boolean = false,
     @SerialName("card_number") val cardNumber: String = "",
     @SerialName("card_holder") val cardHolder: String = "",
-    @SerialName("crypto_usdt_trc20") val cryptoUsdtTrc20: String = "",
-    @SerialName("crypto_ton") val cryptoTon: String = "",
-    @SerialName("crypto_trx") val cryptoTrx: String = "",
-    @SerialName("support_telegram") val supportTelegram: String = ""
+    @SerialName("support_telegram") val supportTelegram: String = "",
+    @SerialName("usd_rate_toman") val usdRateToman: Double = 65000.0,
+    @SerialName("nowpayments_enabled") val nowPaymentsEnabled: Boolean = false,
+    @SerialName("coinpayments_enabled") val coinPaymentsEnabled: Boolean = false,
+    @SerialName("coinpayments_currency") val coinPaymentsCurrency: String = "USDT.TRC20"
 )
 
 @Serializable
@@ -34,6 +46,7 @@ data class ClientPlanItem(
     val name: String = "",
     val description: String = "",
     val price: Double = 0.0,
+    @SerialName("price_usd") val priceUsd: Double = 0.0,
     @SerialName("duration_value") val durationValue: Int = 1,
     @SerialName("duration_unit") val durationUnit: String = "months",
     @SerialName("traffic_mode") val trafficMode: String = "unlimited",
@@ -52,9 +65,25 @@ data class ClientProfileResponse(
 )
 
 @Serializable
+data class CryptoOrderRequest(
+    @SerialName("group_id") val groupId: String,
+    val provider: String // "nowpayments" | "coinpayments"
+)
+
+@Serializable
+data class CryptoOrderResponse(
+    @SerialName("order_id") val orderId: String = "",
+    val provider: String = "",
+    @SerialName("amount_toman") val amountToman: Double = 0.0,
+    @SerialName("amount_usd") val amountUsd: Double = 0.0,
+    @SerialName("pay_url") val payUrl: String = "",
+    val status: String = "pending"
+)
+
+@Serializable
 data class PaymentReceiptRequest(
     @SerialName("plan_name") val planName: String,
-    @SerialName("payment_method") val paymentMethod: String, // "card_to_card" or "crypto"
+    @SerialName("payment_method") val paymentMethod: String = "card_to_card",
     val amount: String,
     @SerialName("tracking_code") val trackingCode: String,
     val note: String = ""

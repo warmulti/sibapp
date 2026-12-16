@@ -32,7 +32,8 @@ data class AppUiState(
     val isSyncing: Boolean = false,
     val isPinging: Boolean = false,
     val isSubmittingReceipt: Boolean = false,
-    val serverUrl: String = "https://app.sibvpn.com",
+    val isCreatingCryptoOrder: Boolean = false,
+    val serverUrl: String = "https://ibsx.sibvpn.com",
     val savedUsername: String = "",
     val loginError: String? = null,
     val snackbarMessage: String? = null,
@@ -131,6 +132,95 @@ class SibVpnViewModel(application: Application) : AndroidViewModel(application) 
                         it.copy(
                             isLoading = false,
                             loginError = err.message ?: "خطا در اتصال به سرور SibVPN"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun registerOnServer(
+        serverUrl: String,
+        username: String,
+        password: String,
+        fullName: String,
+        email: String
+    ) {
+        if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
+            _uiState.update { it.copy(loginError = "لطفاً آدرس سرور، نام کاربری و رمز عبور را وارد کنید") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, loginError = null) }
+            api.register(serverUrl, username, password, fullName, email)
+                .onSuccess { resp ->
+                    prefs.serverUrl = serverUrl
+                    prefs.authToken = resp.token
+                    prefs.savedUsername = username.trim()
+                    prefs.standaloneMode = false
+
+                    val mapped = resp.profile.servers.map { it.toVpnProfile() }
+                    val msg = if (resp.profile.user.status == "active") {
+                        "ثبت‌نام انجام شد! اشتراک شما فعال است"
+                    } else {
+                        "ثبت‌نام انجام شد! برای فعال‌سازی VPN، از تب تمدید اشتراک خرید کنید"
+                    }
+                    VpnStateStore.log("SibVPN", "ثبت‌نام موفق کاربر ${resp.profile.user.username}")
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isAuthenticated = true,
+                            isStandaloneMode = false,
+                            serverUrl = serverUrl.trim(),
+                            savedUsername = username.trim(),
+                            userSummary = resp.profile.user,
+                            paymentInfo = resp.profile.paymentInfo,
+                            plans = resp.profile.plans,
+                            serverProfiles = mapped,
+                            snackbarMessage = msg
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            loginError = err.message ?: "خطا در ثبت‌نام"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun createCryptoCheckout(
+        groupId: String,
+        provider: String,
+        onPayUrlReady: (String) -> Unit
+    ) {
+        val token = prefs.authToken
+        val url = prefs.serverUrl
+        if (token.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "ابتدا وارد حساب کاربری خود شوید") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCreatingCryptoOrder = true) }
+            api.createCryptoOrder(url, token, groupId, provider)
+                .onSuccess { order ->
+                    _uiState.update {
+                        it.copy(
+                            isCreatingCryptoOrder = false,
+                            snackbarMessage = "فاکتور ${order.provider} به مبلغ $${order.amountUsd} ایجاد شد — پس از پرداخت اکانت خودکار فعال می‌شود"
+                        )
+                    }
+                    if (order.payUrl.isNotBlank()) {
+                        onPayUrlReady(order.payUrl)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isCreatingCryptoOrder = false,
+                            snackbarMessage = err.message ?: "خطا در اتصال به درگاه ارز دیجیتال"
                         )
                     }
                 }

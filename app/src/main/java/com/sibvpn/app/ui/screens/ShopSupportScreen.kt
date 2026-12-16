@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,11 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CurrencyBitcoin
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +63,8 @@ import java.util.Locale
 @Composable
 fun ShopSupportScreen(
     uiState: AppUiState,
+    onCreateCryptoOrder: (groupId: String, provider: String, onPayUrl: (String) -> Unit) -> Unit,
+    onRefreshProfile: () -> Unit,
     onSubmitReceipt: (
         planName: String,
         paymentMethod: String,
@@ -76,7 +78,7 @@ fun ShopSupportScreen(
     val payment = uiState.paymentInfo
 
     var selectedPlan by remember(uiState.plans) { mutableStateOf(uiState.plans.firstOrNull()) }
-    var paymentMethod by remember { mutableStateOf("card_to_card") } // "card_to_card" | "crypto"
+    var tabMethod by remember { mutableStateOf("crypto") } // "crypto" (auto gateway) | "card_to_card" (telegram)
     var trackingCode by remember { mutableStateOf("") }
     var receiptNote by remember { mutableStateOf("") }
 
@@ -88,34 +90,57 @@ fun ShopSupportScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "تمدید اشتراک، پرداخت و پشتیبانی",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = SibVpnColors.TextPrimary
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "خرید اشتراک، پرداخت و پشتیبانی",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = SibVpnColors.TextPrimary
+            )
+            IconButton(onClick = onRefreshProfile) {
+                Icon(Icons.Default.Refresh, contentDescription = "بررسی وضعیت", tint = SibVpnColors.PrimaryBright)
+            }
+        }
 
-        // 1. Plans Section (fetched live from IBSx)
+        // Alert if account is unpaid / expired
+        if (uiState.userSummary?.status == "expired") {
+            Text(
+                text = "اشتراک شما فعال نیست. برای اتصال به سرورها، یکی از پلن‌های زیر را با درگاه خودکار ارز دیجیتال یا کارت‌به‌کارت تهیه کنید.",
+                fontSize = 12.sp,
+                color = SibVpnColors.Warning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SibVpnColors.Warning.copy(alpha = 0.14f))
+                    .border(1.dp, SibVpnColors.Warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            )
+        }
+
+        // 1. Plans Section
         if (uiState.plans.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "۱. انتخاب تعرفه تمدید",
+                    text = "۱. انتخاب تعرفه",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = SibVpnColors.PrimaryBright
                 )
                 uiState.plans.forEach { plan ->
-                    val isSelected = selectedPlan?.id == plan.id
                     PlanOptionCard(
                         plan = plan,
-                        selected = isSelected,
+                        selected = selectedPlan?.id == plan.id,
                         onClick = { selectedPlan = plan }
                     )
                 }
             }
         }
 
-        // 2. Payment Method Selector (Card-to-Card & Crypto)
+        // 2. Payment Method Selector
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,20 +162,9 @@ fun ShopSupportScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilterChip(
-                    selected = paymentMethod == "card_to_card",
-                    onClick = { paymentMethod = "card_to_card" },
-                    label = { Text("کارت به کارت", fontWeight = FontWeight.Bold) },
-                    leadingIcon = { Icon(Icons.Default.AccountBalance, null, modifier = Modifier.size(18.dp)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = SibVpnColors.Primary.copy(alpha = 0.25f),
-                        selectedLabelColor = SibVpnColors.PrimaryBright
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = paymentMethod == "crypto",
-                    onClick = { paymentMethod = "crypto" },
-                    label = { Text("ارز دیجیتال", fontWeight = FontWeight.Bold) },
+                    selected = tabMethod == "crypto",
+                    onClick = { tabMethod = "crypto" },
+                    label = { Text("ارز دیجیتال (خودکار)", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.CurrencyBitcoin, null, modifier = Modifier.size(18.dp)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = Color(0xFFF59E0B).copy(alpha = 0.25f),
@@ -158,9 +172,94 @@ fun ShopSupportScreen(
                     ),
                     modifier = Modifier.weight(1f)
                 )
+                FilterChip(
+                    selected = tabMethod == "card_to_card",
+                    onClick = { tabMethod = "card_to_card" },
+                    label = { Text("کارت به کارت", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Default.AccountBalance, null, modifier = Modifier.size(18.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = SibVpnColors.Primary.copy(alpha = 0.25f),
+                        selectedLabelColor = SibVpnColors.PrimaryBright
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            if (paymentMethod == "card_to_card") {
+            if (tabMethod == "crypto") {
+                Text(
+                    text = "پرداخت آنلاین با درگاه‌های بین‌المللی ارز دیجیتال؛ بلافاصله پس از تایید شبکه، اشتراک شما به‌صورت خودکار فعال می‌شود.",
+                    fontSize = 12.sp,
+                    color = SibVpnColors.TextSecondary
+                )
+
+                val plan = selectedPlan
+                val anyGateway = payment.nowPaymentsEnabled || payment.coinPaymentsEnabled
+
+                if (!anyGateway) {
+                    Text(
+                        text = "درگاه خودکار ارز دیجیتال (NOWPayments / CoinPayments) هنوز در پنل ادمین فعال نشده است.",
+                        fontSize = 12.sp,
+                        color = SibVpnColors.Warning
+                    )
+                } else if (plan != null) {
+                    if (payment.nowPaymentsEnabled) {
+                        Button(
+                            onClick = {
+                                onCreateCryptoOrder(plan.id, "nowpayments") { payUrl ->
+                                    openUrl(context, payUrl)
+                                }
+                            },
+                            enabled = !uiState.isCreatingCryptoOrder && !uiState.isStandaloneMode,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            if (uiState.isCreatingCryptoOrder) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+                            } else {
+                                Text(
+                                    text = "پرداخت خودکار با NOWPayments ($${String.format(Locale.US, "%.2f", plan.priceUsd)})",
+                                    color = Color(0xFF1C1917),
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
+                    if (payment.coinPaymentsEnabled) {
+                        Button(
+                            onClick = {
+                                onCreateCryptoOrder(plan.id, "coinpayments") { payUrl ->
+                                    openUrl(context, payUrl)
+                                }
+                            },
+                            enabled = !uiState.isCreatingCryptoOrder && !uiState.isStandaloneMode,
+                            colors = ButtonDefaults.buttonColors(containerColor = SibVpnColors.Secondary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = "پرداخت خودکار با CoinPayments (${payment.coinPaymentsCurrency} • $${String.format(Locale.US, "%.2f", plan.priceUsd)})",
+                                color = Color(0xFF082F49),
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onRefreshProfile,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("پرداخت را انجام دادم — بررسی و فعال‌سازی اکانت", fontSize = 12.sp, color = SibVpnColors.PrimaryBright)
+                    }
+                }
+            } else {
+                // Card-to-Card -> Telegram Support
                 if (payment.cardNumber.isNotBlank()) {
                     CopyablePaymentBox(
                         label = "شماره کارت${if (payment.cardHolder.isNotBlank()) " (${payment.cardHolder})" else ""}",
@@ -169,108 +268,54 @@ fun ShopSupportScreen(
                     )
                 } else {
                     Text(
-                        text = "شماره کارت هنوز در تنظیمات سرور ثبت نشده است؛ برای دریافت شماره کارت به پشتیبانی تلگرام پیام دهید.",
+                        text = "شماره کارت هنوز در پنل ثبت نشده است؛ برای دریافت شماره کارت به پشتیبانی تلگرام پیام دهید.",
                         fontSize = 12.sp,
                         color = SibVpnColors.TextSecondary
                     )
                 }
-            } else {
-                val hasCrypto = payment.cryptoUsdtTrc20.isNotBlank() ||
-                    payment.cryptoTon.isNotBlank() ||
-                    payment.cryptoTrx.isNotBlank()
-                if (!hasCrypto) {
-                    Text(
-                        text = "آدرس کیف پول ارز دیجیتال هنوز در سرور تنظیم نشده است؛ برای دریافت آدرس ولت به پشتیبانی تلگرام پیام دهید.",
-                        fontSize = 12.sp,
-                        color = SibVpnColors.TextSecondary
-                    )
-                } else {
-                    if (payment.cryptoUsdtTrc20.isNotBlank()) {
-                        CopyablePaymentBox(
-                            label = "تتر USDT (شبکه TRC20)",
-                            value = payment.cryptoUsdtTrc20,
-                            onCopy = { copyToClipboard(context, "آدرس USDT TRC20", payment.cryptoUsdtTrc20) }
-                        )
-                    }
-                    if (payment.cryptoTon.isNotBlank()) {
-                        CopyablePaymentBox(
-                            label = "تون‌کوین (TON)",
-                            value = payment.cryptoTon,
-                            onCopy = { copyToClipboard(context, "آدرس TON", payment.cryptoTon) }
-                        )
-                    }
-                    if (payment.cryptoTrx.isNotBlank()) {
-                        CopyablePaymentBox(
-                            label = "ترون (TRX)",
-                            value = payment.cryptoTrx,
-                            onCopy = { copyToClipboard(context, "آدرس TRX", payment.cryptoTrx) }
-                        )
+
+                OutlinedTextField(
+                    value = trackingCode,
+                    onValueChange = { trackingCode = it },
+                    label = { Text("شماره پیگیری / ۴ رقم آخر کارت") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = receiptNote,
+                    onValueChange = { receiptNote = it },
+                    label = { Text("توضیحات (اختیاری)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val pName = selectedPlan?.name ?: uiState.userSummary?.groupName ?: "تمدید اشتراک"
+                        val amountStr = selectedPlan?.let { formatPrice(it.price) } ?: ""
+                        onSubmitReceipt(pName, "card_to_card", amountStr, trackingCode, receiptNote) {
+                            trackingCode = ""
+                            receiptNote = ""
+                        }
+                    },
+                    enabled = !uiState.isSubmittingReceipt && !uiState.isStandaloneMode,
+                    colors = ButtonDefaults.buttonColors(containerColor = SibVpnColors.Primary),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    if (uiState.isSubmittingReceipt) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF042F2E), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Send, null, tint = Color(0xFF042F2E), modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("ثبت رسید کارت‌به‌کارت برای ادمین", color = Color(0xFF042F2E), fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // 3. Submit Receipt / Tracking Code directly to IBSx + Admin Telegram Bot
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SibVpnColors.SurfaceCard)
-                .border(1.dp, SibVpnColors.Border, RoundedCornerShape(16.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "۳. ثبت شماره پیگیری / فیش واریزی",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = SibVpnColors.TextPrimary
-            )
-            OutlinedTextField(
-                value = trackingCode,
-                onValueChange = { trackingCode = it },
-                label = {
-                    Text(
-                        if (paymentMethod == "crypto") "هش تراکنش (TXID)" else "شماره پیگیری / ۴ رقم آخر کارت"
-                    )
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = receiptNote,
-                onValueChange = { receiptNote = it },
-                label = { Text("توضیحات اختیاری (مبلغ یا زمان واریز)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = {
-                    val pName = selectedPlan?.name ?: uiState.userSummary?.groupName ?: "تمدید اشتراک"
-                    val amountStr = selectedPlan?.let { formatPrice(it.price) } ?: ""
-                    onSubmitReceipt(pName, paymentMethod, amountStr, trackingCode, receiptNote) {
-                        trackingCode = ""
-                        receiptNote = ""
-                    }
-                },
-                enabled = !uiState.isSubmittingReceipt && !uiState.isStandaloneMode,
-                colors = ButtonDefaults.buttonColors(containerColor = SibVpnColors.Primary),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                if (uiState.isSubmittingReceipt) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF042F2E), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Send, null, tint = Color(0xFF042F2E), modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("ارسال رسید به پشتیبانی", color = Color(0xFF042F2E), fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // 4. Direct Telegram Support & Receipt Photo Card
+        // 3. Direct Telegram Support & Receipt Photo
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -306,19 +351,15 @@ fun ShopSupportScreen(
                         planName = selectedPlan?.name.orEmpty()
                     )
                     if (url != null) {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }.onFailure {
-                            Toast.makeText(context, "تلگرام روی دستگاه یافت نشد", Toast.LENGTH_SHORT).show()
-                        }
+                        openUrl(context, url)
                     } else {
-                        Toast.makeText(context, "آیدی تلگرام پشتیبانی هنوز در سرور ثبت نشده است", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "آیدی تلگرام پشتیبانی هنوز در پنل ثبت نشده است", Toast.LENGTH_SHORT).show()
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("باز کردن تلگرام و ارسال فیش / پیام پشتیبانی", color = SibVpnColors.Secondary, fontWeight = FontWeight.Bold)
+                Text("باز کردن تلگرام (ارسال فیش کارت‌به‌کارت / پشتیبانی)", color = SibVpnColors.Secondary, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -356,19 +397,23 @@ private fun PlanOptionCard(
             val desc = plan.description.ifBlank {
                 "${plan.durationValue} ${plan.durationUnit} • ${plan.simultaneousUse} کاربر همزمان"
             }
-            Text(
-                text = desc,
-                fontSize = 11.sp,
-                color = SibVpnColors.TextSecondary
-            )
+            Text(text = desc, fontSize = 11.sp, color = SibVpnColors.TextSecondary)
         }
-        Text(
-            text = if (plan.price > 0) formatPrice(plan.price) else "توافقی",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = SibVpnColors.PrimaryBright,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(
+                text = if (plan.price > 0) formatPrice(plan.price) else "توافقی",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = SibVpnColors.PrimaryBright
+            )
+            if (plan.priceUsd > 0) {
+                Text(
+                    text = "$${String.format(Locale.US, "%.2f", plan.priceUsd)}",
+                    fontSize = 11.sp,
+                    color = Color(0xFFFBBF24)
+                )
+            }
+        }
         if (selected) {
             Icon(Icons.Default.CheckCircle, null, tint = SibVpnColors.PrimaryBright, modifier = Modifier.size(20.dp))
         }
@@ -404,6 +449,14 @@ private fun CopyablePaymentBox(
         IconButton(onClick = onCopy) {
             Icon(Icons.Default.ContentCopy, contentDescription = "کپی", tint = SibVpnColors.PrimaryBright)
         }
+    }
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        Toast.makeText(context, "مرورگر یا اپلیکیشن مربوطه یافت نشد", Toast.LENGTH_SHORT).show()
     }
 }
 
