@@ -33,7 +33,7 @@ data class AppUiState(
     val isPinging: Boolean = false,
     val isSubmittingReceipt: Boolean = false,
     val isCreatingCryptoOrder: Boolean = false,
-    val serverUrl: String = "https://ibsx.sibvpn.com",
+    val serverUrl: String = "https://sibvpn.com",
     val savedUsername: String = "",
     val loginError: String? = null,
     val snackbarMessage: String? = null,

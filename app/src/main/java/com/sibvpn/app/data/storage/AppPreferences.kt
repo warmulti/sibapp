@@ -32,7 +32,7 @@ class AppPreferences(context: Context) {
     }
 
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "https://ibsx.sibvpn.com") ?: "https://ibsx.sibvpn.com"
+        get() = prefs.getString(KEY_SERVER_URL, "https://sibvpn.com") ?: "https://sibvpn.com"
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value.trim()).apply()
 
     var authToken: String
